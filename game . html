@@ -1,0 +1,626 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>Cyber Drone: Space Collector</title>
+   <!-- Tailwind CSS for modern UI components -->
+   <script src="https://cdn.tailwindcss.com"></script>
+   <style>
+       body {
+           margin: 0;
+           overflow: hidden;
+           background-color: #0d0d1a;
+           display: flex;
+           justify-content: center;
+           align-items: center;
+           height: 100vh;
+           font-family: 'Courier New', Courier, monospace;
+           touch-action: none;
+       }
+       canvas {
+           background: radial-gradient(circle at center, #1a1a2e 0%, #020205 100%);
+           box-shadow: 0 0 30px rgba(0, 255, 255, 0.2);
+           border-radius: 12px;
+           cursor: pointer;
+           max-width: 100%;
+           max-height: 100%;
+       }
+       /* UI Styling for HUD and Menus */
+       #ui-overlay {
+           position: absolute;
+           top: 20px;
+           left: 50%;
+           transform: translateX(-50%);
+           pointer-events: none;
+           color: #00ffff;
+           text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+           text-align: center;
+           width: 100%;
+           display: flex;
+           justify-content: space-around;
+           align-items: flex-start;
+           z-index: 10;
+       }
+       .game-msg {
+           position: absolute;
+           top: 50%;
+           left: 50%;
+           transform: translate(-50%, -50%);
+           background: rgba(10, 10, 30, 0.98);
+           border: 2px solid #00ffff;
+           padding: 1.5rem;
+           border-radius: 1rem;
+           text-align: center;
+           color: #fff;
+           box-shadow: 0 0 20px rgba(0, 255, 255, 0.4);
+           display: none;
+           width: 95%;
+           max-width: 500px;
+           z-index: 100;
+       }
+       .stats-box {
+           background: rgba(0, 255, 255, 0.1);
+           padding: 5px 15px;
+           border: 1px solid rgba(0, 255, 255, 0.3);
+           border-radius: 4px;
+           pointer-events: auto;
+       }
+       .shop-item {
+           background: rgba(255, 255, 255, 0.05);
+           border: 1px solid #333;
+           padding: 8px;
+           margin-bottom: 6px;
+           display: flex;
+           justify-content: space-between;
+           align-items: center;
+           border-radius: 4px;
+       }
+       .buy-btn {
+           background: #008888;
+           padding: 4px 8px;
+           border-radius: 2px;
+           font-size: 10px;
+           cursor: pointer;
+           min-width: 70px;
+           border: none;
+           color: white;
+           transition: background 0.2s;
+       }
+       .buy-btn:hover:not(:disabled) { background: #00aaaa; }
+       .buy-btn:disabled {
+           background: #333;
+           cursor: not-allowed;
+           color: #666;
+       }
+       .action-btn {
+           position: absolute;
+           background: rgba(0, 255, 255, 0.2);
+           border: 1px solid #00ffff;
+           color: #00ffff;
+           padding: 8px;
+           border-radius: 50%;
+           cursor: pointer;
+           z-index: 40;
+           display: flex;
+           align-items: center;
+           justify-content: center;
+           width: 45px;
+           height: 45px;
+       }
+       #pause-trigger { top: 20px; right: 20px; }
+      
+       .challenge-item {
+           font-size: 10px;
+           text-align: left;
+           margin-bottom: 5px;
+           color: #aaa;
+       }
+       .challenge-done { color: #00ff00; text-decoration: line-through; }
+      
+       .menu-grid {
+           display: grid;
+           grid-template-columns: 1fr 1fr;
+           gap: 15px;
+           margin-bottom: 15px;
+       }
+       @media (max-width: 450px) {
+           .menu-grid { grid-template-columns: 1fr; }
+       }
+
+
+       .skin-preview {
+           width: 16px;
+           height: 16px;
+           border-radius: 50%;
+           display: inline-block;
+           margin-right: 5px;
+           border: 1px solid white;
+       }
+   </style>
+</head>
+<body>
+
+
+   <!-- HUD Overlay -->
+   <div id="ui-overlay">
+       <div class="stats-box">
+           <h1 class="text-sm font-bold m-0 tracking-widest">DATA: <span id="score-val">0</span></h1>
+       </div>
+       <div class="stats-box">
+           <h1 class="text-sm font-bold m-0 tracking-widest text-pink-400">G-FORCE: <span id="gravity-val">1.0</span>x</h1>
+       </div>
+   </div>
+
+
+   <!-- Pause Button -->
+   <button id="pause-trigger" class="action-btn" title="Pause (Esc)">
+       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+   </button>
+
+
+   <!-- Initial Start Screen -->
+   <div id="start-screen" class="game-msg" style="display: block;">
+       <h2 class="text-2xl font-bold mb-4 text-cyan-400 text-center">CYBER DRONE</h2>
+       <p class="mb-4 text-sm text-gray-300">Banked Data: <span id="total-data-start">0</span></p>
+      
+       <div class="bg-black/40 p-4 rounded border border-cyan-900/30 mb-4">
+           <h3 class="text-[10px] uppercase text-pink-500 mb-2 font-bold tracking-widest">Pre-Flight Upgrades</h3>
+           <div id="quick-shop">
+               <div class="shop-item">
+                   <div class="text-left"><p class="text-[8px] font-bold">THRUST [L<span class="lvl-thrust-val">0</span>]</p></div>
+                   <button class="buy-thrust buy-btn">50</button>
+               </div>
+               <button id="open-full-shop-start" class="text-[10px] text-cyan-400 underline w-full mt-1 uppercase font-bold">Access Full Shop</button>
+           </div>
+       </div>
+
+
+       <button id="start-btn" class="bg-cyan-600 hover:bg-cyan-400 text-white font-bold py-3 px-8 rounded-sm border-b-4 border-cyan-800 transition-all w-full">
+           INITIALIZE MISSION
+       </button>
+   </div>
+
+
+   <!-- Pause / Shop / Challenges Menu -->
+   <div id="pause-screen" class="game-msg">
+       <div class="flex justify-between items-center mb-4 border-b border-cyan-900 pb-2">
+           <h2 class="text-xl font-bold text-cyan-400">PAUSE MENU</h2>
+           <div class="text-right">
+               <p class="text-[10px] text-gray-400 uppercase tracking-widest">Available Data</p>
+               <p class="text-sm font-bold text-pink-400" id="total-data-pause">0</p>
+           </div>
+       </div>
+
+
+       <div class="menu-grid">
+           <div class="text-left">
+               <h3 class="text-[10px] uppercase text-cyan-500 mb-2 font-bold tracking-widest">Challenges</h3>
+               <div id="challenge-list" class="bg-black/40 p-2 rounded border border-cyan-900/30 h-full">
+                   <div class="challenge-item" id="ch-1">● 30s Survival [50]</div>
+                   <div class="challenge-item" id="ch-2">● 10 Cores [100]</div>
+                   <div class="challenge-item" id="ch-3">● 2.0x G-Force [150]</div>
+               </div>
+           </div>
+
+
+           <div class="text-left">
+               <h3 class="text-[10px] uppercase text-pink-500 mb-2 font-bold tracking-widest">Upgrade Lab</h3>
+               <div id="shop-items-pause">
+                   <div class="shop-item">
+                       <div class="text-[8px]"><p class="font-bold">THRUST [L<span class="lvl-thrust-val">0</span>]</p></div>
+                       <button class="buy-thrust buy-btn">50</button>
+                   </div>
+                   <div class="shop-item">
+                       <div class="text-[8px]"><p class="font-bold">SHIELD</p></div>
+                       <button class="buy-shield buy-btn">100</button>
+                   </div>
+                   <button id="open-full-shop-pause" class="text-[10px] text-cyan-400 underline w-full mt-1 uppercase font-bold">Access Full Shop</button>
+               </div>
+           </div>
+       </div>
+
+
+       <button id="resume-btn" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-8 rounded-sm w-full transition-colors">RESUME (ESC)</button>
+   </div>
+
+
+   <!-- Master Shop Modal -->
+   <div id="full-shop-screen" class="game-msg">
+       <div class="flex justify-between items-center mb-4 border-b border-pink-500 pb-2">
+           <h2 class="text-xl font-bold text-pink-500 uppercase">Master Shop</h2>
+           <p class="text-sm font-bold text-cyan-400">DATA: <span class="total-data-display">0</span></p>
+       </div>
+      
+       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-left overflow-y-auto max-h-[300px] pr-2">
+           <div>
+               <h3 class="text-[10px] text-gray-400 mb-2 uppercase font-bold">Core Modules</h3>
+               <div class="shop-item">
+                   <div class="text-[8px]"><p class="font-bold">THRUST [L<span class="lvl-thrust-val">0</span>]</p></div>
+                   <button class="buy-thrust buy-btn">50</button>
+               </div>
+               <div class="shop-item">
+                   <div class="text-[8px]"><p class="font-bold">ANTI-G [L<span class="lvl-gravity-val">0</span>]</p></div>
+                   <button class="buy-gravity buy-btn">75</button>
+               </div>
+               <div class="shop-item">
+                   <div class="text-[8px]"><p class="font-bold">SHIELD</p></div>
+                   <button class="buy-shield buy-btn">100</button>
+               </div>
+           </div>
+           <div>
+               <h3 class="text-[10px] text-gray-400 mb-2 uppercase font-bold">Chassis Skins</h3>
+               <div class="shop-item">
+                   <div class="text-[8px] flex items-center"><span class="skin-preview bg-[#32CD32]"></span> <p class="font-bold">NEON STREAK</p></div>
+                   <button class="buy-skin buy-btn" data-skin="neon" data-cost="200">200</button>
+               </div>
+               <div class="shop-item">
+                   <div class="text-[8px] flex items-center"><span class="skin-preview bg-[#8A2BE2]"></span> <p class="font-bold">VOID WING</p></div>
+                   <button class="buy-skin buy-btn" data-skin="void" data-cost="300">300</button>
+               </div>
+               <div class="shop-item">
+                   <div class="text-[8px] flex items-center"><span class="skin-preview bg-[#FF8C00]"></span> <p class="font-bold">SOLAR FLARE</p></div>
+                   <button class="buy-skin buy-btn" data-skin="solar" data-cost="400">400</button>
+               </div>
+               <div class="shop-item">
+                   <div class="text-[8px] flex items-center"><span class="skin-preview bg-[#FFD700]"></span> <p class="font-bold">GOLDEN CORE</p></div>
+                   <button class="buy-skin buy-btn" data-skin="gold" data-cost="500">500</button>
+               </div>
+           </div>
+       </div>
+       <button id="close-full-shop" class="mt-4 bg-gray-700 hover:bg-gray-600 text-white text-xs py-2 px-4 rounded w-full">BACK TO MENU</button>
+   </div>
+
+
+   <!-- Game Over / Reboot Screen -->
+   <div id="game-over-screen" class="game-msg">
+       <h2 class="text-2xl font-bold mb-2 text-pink-500">TERMINATED</h2>
+       <p class="text-md mb-4 text-cyan-300">Run Data: <span id="final-score">0</span></p>
+       <button id="restart-btn" class="bg-pink-600 hover:bg-pink-400 text-white font-bold py-2 px-8 rounded-sm border-b-4 border-pink-800 transition-all w-full leading-tight">
+           REBOOT SYSTEM?<br>
+           <span class="text-[10px] opacity-80">(click Z for easy reboot)</span>
+       </button>
+   </div>
+
+
+   <canvas id="gameCanvas"></canvas>
+
+
+   <script>
+       /**
+        * GAME ENGINE - CORE LOGIC
+        */
+       const canvas = document.getElementById('gameCanvas');
+       const ctx = canvas.getContext('2d');
+      
+       // Element caching
+       const scoreVal = document.getElementById('score-val');
+       const gravityVal = document.getElementById('gravity-val');
+       const totalDataStart = document.getElementById('total-data-start');
+       const totalDataPause = document.getElementById('total-data-pause');
+       const startScreen = document.getElementById('start-screen');
+       const pauseScreen = document.getElementById('pause-screen');
+       const fullShopScreen = document.getElementById('full-shop-screen');
+       const gameOverScreen = document.getElementById('game-over-screen');
+
+
+       // Persistent State
+       let totalData = 0;
+       let upgradeLevelThrust = 0;
+       let upgradeLevelGravity = 0;
+       let hasShieldUpgrade = false;
+       let unlockedSkins = { default: true, neon: false, void: false, solar: false, gold: false };
+       let activeSkin = 'default';
+      
+       const skinColors = {
+           default: '#00ffff',
+           neon: '#32CD32',
+           void: '#8A2BE2',
+           solar: '#FF8C00',
+           gold: '#FFD700'
+       };
+
+
+       let challenges = {
+           time: { goal: 30000, current: 0, done: false, reward: 50 },
+           cores: { goal: 10, current: 0, done: false, reward: 100 },
+           gforce: { goal: 2.0, current: 1.0, done: false, reward: 150 }
+       };
+
+
+       const BASE_INITIAL_GRAVITY = 0.22;
+       const GRAVITY_INCREMENT = 0.015;
+       const BASE_JUMP_FORCE = -5.0;
+       const PIPE_WIDTH = 50;
+       const PIPE_GAP = 170;
+      
+       let gameActive = false;
+       let gamePaused = false;
+       let score = 0;
+       let currentGravity = BASE_INITIAL_GRAVITY;
+       let currentJumpForce = BASE_JUMP_FORCE;
+       let bird = { x: 60, y: 0, velocity: 0, radius: 12, shieldActive: false };
+       let pipes = [];
+       let coins = [];
+       let projectiles = [];
+       let frameCount = 0;
+       let gameTime = 0;
+       let speed = 3.5;
+       let isGameOver = false;
+
+
+       function resizeCanvas() {
+           canvas.width = Math.min(window.innerWidth - 40, 400);
+           canvas.height = Math.min(window.innerHeight - 40, 600);
+       }
+       window.addEventListener('resize', resizeCanvas);
+       resizeCanvas();
+
+
+       function getUpgradeCost(base, level) {
+           return Math.floor(base * Math.pow(1.5, level));
+       }
+
+
+       function updateShopUI() {
+           totalDataStart.innerText = totalData;
+           totalDataPause.innerText = totalData;
+           document.querySelectorAll('.total-data-display').forEach(el => el.innerText = totalData);
+          
+           const tCost = getUpgradeCost(50, upgradeLevelThrust);
+           const gCost = getUpgradeCost(75, upgradeLevelGravity);
+          
+           document.querySelectorAll('.lvl-thrust-val').forEach(el => el.innerText = upgradeLevelThrust);
+           document.querySelectorAll('.lvl-gravity-val').forEach(el => el.innerText = upgradeLevelGravity);
+          
+           document.querySelectorAll('.buy-thrust').forEach(btn => {
+               btn.innerText = `Cost: ${tCost}`;
+               btn.disabled = totalData < tCost;
+           });
+           document.querySelectorAll('.buy-gravity').forEach(btn => {
+               btn.innerText = `Cost: ${gCost}`;
+               btn.disabled = totalData < gCost;
+           });
+           document.querySelectorAll('.buy-shield').forEach(btn => {
+               btn.innerText = hasShieldUpgrade ? "EQUIPPED" : "Cost: 100";
+               btn.disabled = totalData < 100 || hasShieldUpgrade;
+               if(gameActive && hasShieldUpgrade && !bird.shieldActive) bird.shieldActive = true;
+           });
+
+
+           document.querySelectorAll('.buy-skin').forEach(btn => {
+               const skin = btn.dataset.skin;
+               const cost = parseInt(btn.dataset.cost);
+               if (unlockedSkins[skin]) {
+                   btn.innerText = (activeSkin === skin) ? "EQUIPPED" : "EQUIP";
+                   btn.disabled = (activeSkin === skin);
+                   btn.classList.add('bg-cyan-600');
+               } else {
+                   btn.innerText = `Cost: ${cost}`;
+                   btn.disabled = totalData < cost;
+               }
+           });
+
+
+           if(gameActive) {
+               currentGravity = BASE_INITIAL_GRAVITY - (upgradeLevelGravity * 0.015);
+               currentJumpForce = BASE_JUMP_FORCE - (upgradeLevelThrust * 0.3);
+           }
+       }
+
+
+       function togglePause() {
+           if(!gameActive || isGameOver) return;
+           gamePaused = !gamePaused;
+           pauseScreen.style.display = gamePaused ? 'block' : 'none';
+           if(!gamePaused) {
+               fullShopScreen.style.display = 'none';
+           } else {
+               updateChallengeUI();
+               updateShopUI();
+           }
+       }
+
+
+       function updateChallengeUI() {
+           if(challenges.time.done) document.getElementById('ch-1').classList.add('challenge-done');
+           if(challenges.cores.done) document.getElementById('ch-2').classList.add('challenge-done');
+           if(challenges.gforce.done) document.getElementById('ch-3').classList.add('challenge-done');
+       }
+
+
+       function initGame() {
+           score = 0; speed = 3.5; gameTime = 0; frameCount = 0;
+           currentGravity = BASE_INITIAL_GRAVITY - (upgradeLevelGravity * 0.015);
+           currentJumpForce = BASE_JUMP_FORCE - (upgradeLevelThrust * 0.3);
+           bird.y = canvas.height / 2; bird.velocity = 0;
+           bird.shieldActive = hasShieldUpgrade;
+           pipes = []; coins = []; projectiles = [];
+           scoreVal.innerText = score; gravityVal.innerText = "1.0";
+           gameActive = true; gamePaused = false; isGameOver = false;
+           startScreen.style.display = 'none';
+           pauseScreen.style.display = 'none';
+           fullShopScreen.style.display = 'none';
+           gameOverScreen.style.display = 'none';
+       }
+
+
+       function handleCollision() {
+           if (bird.shieldActive) {
+               bird.shieldActive = false;
+               hasShieldUpgrade = false;
+               bird.velocity = -2;
+               projectiles = [];
+               updateShopUI();
+               return;
+           }
+           gameActive = false;
+           isGameOver = true;
+           document.getElementById('final-score').innerText = score;
+           gameOverScreen.style.display = 'block';
+           updateShopUI();
+       }
+
+
+       function jump() { if (gameActive && !gamePaused) bird.velocity = currentJumpForce; }
+
+
+       // INPUT LISTENERS
+       document.getElementById('pause-trigger').addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+       document.getElementById('resume-btn').addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+      
+       document.getElementById('open-full-shop-start').addEventListener('click', () => { fullShopScreen.style.display = 'block'; updateShopUI(); });
+       document.getElementById('open-full-shop-pause').addEventListener('click', () => { fullShopScreen.style.display = 'block'; updateShopUI(); });
+       document.getElementById('close-full-shop').addEventListener('click', () => { fullShopScreen.style.display = 'none'; });
+
+
+       document.body.addEventListener('click', (e) => {
+           const t = e.target;
+           if(t.closest('.buy-thrust')) {
+               const cost = getUpgradeCost(50, upgradeLevelThrust);
+               if(totalData >= cost) { totalData -= cost; upgradeLevelThrust++; updateShopUI(); }
+           }
+           if(t.closest('.buy-gravity')) {
+               const cost = getUpgradeCost(75, upgradeLevelGravity);
+               if(totalData >= cost) { totalData -= cost; upgradeLevelGravity++; updateShopUI(); }
+           }
+           if(t.closest('.buy-shield')) {
+               if(totalData >= 100 && !hasShieldUpgrade) { totalData -= 100; hasShieldUpgrade = true; updateShopUI(); }
+           }
+           if(t.closest('.buy-skin')) {
+               const btn = t.closest('.buy-skin');
+               const skin = btn.dataset.skin;
+               const cost = parseInt(btn.dataset.cost);
+               if(unlockedSkins[skin]) {
+                   activeSkin = skin;
+               } else if(totalData >= cost) {
+                   totalData -= cost;
+                   unlockedSkins[skin] = true;
+                   activeSkin = skin;
+               }
+               updateShopUI();
+           }
+       });
+
+
+       // Key Shortcuts: Space=Fly, Esc=Pause, Z=Reboot
+       window.addEventListener('keydown', (e) => {
+           if (e.code === 'Space') jump();
+           if (e.code === 'Escape') togglePause();
+           if (e.key.toLowerCase() === 'z' && isGameOver) initGame();
+       });
+
+
+       canvas.addEventListener('mousedown', (e) => { e.preventDefault(); jump(); });
+       canvas.addEventListener('touchstart', (e) => { e.preventDefault(); jump(); });
+       document.getElementById('start-btn').addEventListener('click', initGame);
+       document.getElementById('restart-btn').addEventListener('click', initGame);
+
+
+       // UPDATE LOOP
+       function update() {
+           if (!gameActive || gamePaused) return;
+
+
+           gameTime += 16.6;
+           bird.velocity += currentGravity;
+           bird.y += bird.velocity;
+
+
+           if (bird.y + bird.radius > canvas.height || bird.y - bird.radius < 0) handleCollision();
+
+
+           if(!challenges.time.done && gameTime >= challenges.time.goal) {
+               challenges.time.done = true; totalData += challenges.time.reward;
+           }
+
+
+           pipes.forEach(pipe => {
+               pipe.x -= speed;
+               if (bird.x + bird.radius > pipe.x && bird.x - bird.radius < pipe.x + PIPE_WIDTH) {
+                   if (bird.y - bird.radius < pipe.top || bird.y + bird.radius > pipe.top + PIPE_GAP) handleCollision();
+               }
+               if (pipe.x < canvas.width && pipe.x > bird.x + 50 && frameCount % 70 === 0) {
+                   projectiles.push({ x: pipe.x, y: pipe.top + (Math.random() > 0.5 ? -20 : PIPE_GAP + 20), vx: -speed - 4 });
+               }
+           });
+
+
+           projectiles.forEach((p, i) => {
+               p.x += p.vx;
+               if (Math.hypot(bird.x - p.x, bird.y - p.y) < bird.radius + 5) handleCollision();
+               if (p.x < -20) projectiles.splice(i, 1);
+           });
+
+
+           coins.forEach(coin => {
+               if (coin.collected) return;
+               coin.x -= speed;
+               if (Math.hypot(bird.x - coin.x, bird.y - coin.y) < bird.radius + 10) {
+                   coin.collected = true; score += 10; totalData += 10;
+                   scoreVal.innerText = score; speed += 0.03; currentGravity += GRAVITY_INCREMENT;
+                   const g = (currentGravity / BASE_INITIAL_GRAVITY).toFixed(1);
+                   gravityVal.innerText = g;
+                   challenges.cores.current++;
+                   if(!challenges.cores.done && challenges.cores.current >= challenges.cores.goal) {
+                       challenges.cores.done = true; totalData += challenges.cores.reward;
+                   }
+                   if(!challenges.gforce.done && parseFloat(g) >= challenges.gforce.goal) {
+                       challenges.gforce.done = true; totalData += challenges.gforce.reward;
+                   }
+               }
+           });
+
+
+           pipes = pipes.filter(p => p.x + PIPE_WIDTH > 0);
+           coins = coins.filter(c => c.x + 20 > 0);
+
+
+           frameCount++;
+           if (frameCount % 100 === 0) {
+               const h = Math.random() * (canvas.height - 300) + 50;
+               pipes.push({ x: canvas.width, top: h });
+               coins.push({ x: canvas.width + 25, y: h + PIPE_GAP/2, collected: false });
+           }
+       }
+
+
+       // RENDER LOOP
+       function draw() {
+           ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+
+           // Stars
+           ctx.fillStyle = '#fff';
+           for(let i=0; i<15; i++) ctx.fillRect((i*50 + frameCount)%canvas.width, (i*80)%canvas.height, 1, 1);
+
+
+           pipes.forEach(p => {
+               ctx.fillStyle = '#1a1a2e'; ctx.strokeStyle = '#ff0055'; ctx.lineWidth = 2;
+               ctx.fillRect(p.x, 0, PIPE_WIDTH, p.top); ctx.strokeRect(p.x, 0, PIPE_WIDTH, p.top);
+               ctx.fillRect(p.x, p.top + PIPE_GAP, PIPE_WIDTH, canvas.height); ctx.strokeRect(p.x, p.top + PIPE_GAP, PIPE_WIDTH, canvas.height);
+           });
+
+
+           projectiles.forEach(p => { ctx.fillStyle = '#ff0055'; ctx.fillRect(p.x, p.y, 12, 3); });
+           coins.forEach(c => { if(!c.collected) { ctx.fillStyle = '#ffff00'; ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI*2); ctx.fill(); }});
+
+
+           ctx.save(); ctx.translate(bird.x, bird.y); ctx.rotate(bird.velocity * 0.05);
+           if(bird.shieldActive) {
+               ctx.strokeStyle = '#0ff'; ctx.lineWidth = 2;
+               ctx.beginPath(); ctx.arc(0,0,18,0, Math.PI * 2); ctx.stroke();
+           }
+           ctx.fillStyle = skinColors[activeSkin] || '#0ff';
+           ctx.beginPath(); ctx.arc(0,0,bird.radius,0, Math.PI * 2); ctx.fill();
+           ctx.fillStyle = '#fff'; ctx.fillRect(4, -4, 4, 4);
+           ctx.restore();
+       }
+
+
+       function loop() { update(); draw(); requestAnimationFrame(loop); }
+       loop();
+       updateShopUI();
+   </script>
+</body>
+</html>
